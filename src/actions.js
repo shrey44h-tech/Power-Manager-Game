@@ -1,4 +1,4 @@
-﻿(() => {
+(() => {
   "use strict";
 
   function getNodeCoords(state, kind, id) {
@@ -144,8 +144,104 @@
     state.money -= Config.RELAY_SHIELD_COST;
     relay.shieldTimer = Config.RELAY_SHIELD_DURATION;
     state.wires.forEach((w) => {
+      if (w.toId === relay.id || w.fromId === relay.id) {
+        w.disruptedTimer = 0;
+      }
+    });
+    sfx.shield();
+    spawnSpark(state, relay.x, relay.y, "#38bdf8", 12);
+    addFloatingText(state, relay.x, relay.y - 28, "🛡 Shield Active!", "#38bdf8");
+    Simulation.recomputeGrid(state);
+  }
+
+  function connectWire(state, fromKind, fromId, toKind, toId) {
+    const { Collision, sfx, Simulation } = window.PowerManager;
+    if (!state || state.ended) return false;
+    if (fromKind === "plant" && toKind === "plant") return false;
+    if (fromKind === "relay" && toKind !== "building") return false;
+    if (fromKind === "building") return false;
+
+    const fromNode = getNodeCoords(state, fromKind, fromId);
+    const toNode = getNodeCoords(state, toKind, toId);
+    if (!fromNode || !toNode) return false;
+
+    // Static obstacle collision check
+    const blocked = Collision.findBlockingObstacle(
+      fromNode.x,
+      fromNode.y,
+      toNode.x,
+      toNode.y,
+      state.staticObstacles
+    );
+    if (blocked) {
+      blocked.obstacle.flashTimer = 0.85;
+      sfx.error();
+      spawnSpark(state, blocked.hit.x, blocked.hit.y, "#ef4444", 12);
+      addFloatingText(state, blocked.hit.x, blocked.hit.y - 18, "Blocked! Route via Relay", "#fca5a5");
+      return false;
+    }
+
+    const exists = state.wires.some(
+      (w) => w.fromKind === fromKind && w.fromId === fromId && w.toKind === toKind && w.toId === toId
+    );
+    if (exists) {
+      state.connectingFrom = null;
+      return true;
+    }
+
+    // One incoming feed per relay or building keeps routing clean and clear
+    state.wires = state.wires.filter((w) => !(w.toKind === toKind && w.toId === toId));
+    state.wires.push({
+      fromKind,
+      fromId,
+      toKind,
+      toId,
+      disruptedTimer: 0,
+      hitCooldown: 0,
+      active: false,
+    });
+
+    sfx.connect();
+    spawnSpark(state, toNode.x, toNode.y, "#38bdf8", 9);
+    Simulation.recomputeGrid(state);
+    return true;
+  }
+
+  function disconnectNodeWires(state, kind, id) {
+    const { sfx, Simulation } = window.PowerManager;
+    if (!state || state.ended) return;
+    const before = state.wires.length;
+    state.wires = state.wires.filter((w) => !(w.toKind === kind && w.toId === id));
+    if (state.wires.length !== before) {
+      sfx.disconnect();
+      Simulation.recomputeGrid(state);
+    }
+  }
+
+  function disconnectWireAtIndex(state, idx) {
+    const { sfx, Simulation } = window.PowerManager;
+    if (!state || state.ended) return;
+    if (idx < 0 || idx >= state.wires.length) return;
+    const w = state.wires[idx];
+    const toNode = getNodeCoords(state, w.toKind, w.toId);
+    state.wires.splice(idx, 1);
+    sfx.disconnect();
+    if (toNode) addFloatingText(state, toNode.x, toNode.y - 24, "Wire Removed", "#94a3b8");
+    Simulation.recomputeGrid(state);
+  }
 
   window.PowerManager = window.PowerManager || {};
-  window.PowerManager.Actions = { getNodeCoords, addFloatingText, spawnSpark, buildPlantOnPad, setPlantThrottle, upgradePlant, demolishPlant };
+  window.PowerManager.Actions = {
+    getNodeCoords,
+    addFloatingText,
+    spawnSpark,
+    buildPlantOnPad,
+    setPlantThrottle,
+    upgradePlant,
+    demolishPlant,
+    activateRelayShield,
+    connectWire,
+    disconnectNodeWires,
+    disconnectWireAtIndex,
+  };
 })();
-
