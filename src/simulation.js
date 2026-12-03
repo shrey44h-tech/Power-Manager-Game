@@ -185,8 +185,142 @@
 
       targetA = evalSector("A");
       targetB = evalSector("B");
+      phaseBalanced = targetA.ok && targetB.ok && !anyOverloaded;
+      isPrecision = phaseBalanced && targetA.precision && targetB.precision;
+    }
 
+    state.metrics = {
+      totalGenerated,
+      totalConsumed,
+      totalCityDemand,
+      totalIncomePerSec,
+      poweredCount,
+      totalBuildings,
+      anyOverloaded,
+      targetA,
+      targetB,
+      phaseBalanced,
+      isPrecision,
+    };
+
+    if (UI) {
+      UI.updateHUD(state);
+      UI.renderInspector(state);
+      UI.updateCoachTip(state);
+    }
+  }
+
+  function updateSimulation(state, dt, callbacks) {
+    const { Config, State, Collision, Actions, sfx, UI } = window.PowerManager;
+    if (!state || state.paused || state.ended) return;
+
+    state.elapsed += dt;
+    const phase = State.getCurrentPhase(state);
+
+    // Decay visual obstacle flash & relay shields
+    state.staticObstacles.forEach((o) => {
+      if (o.flashTimer > 0) o.flashTimer = Math.max(0, o.flashTimer - dt);
+    });
+
+    let shieldChanged = false;
+    state.relays.forEach((r) => {
+      if (r.shieldTimer > 0) {
+        r.shieldTimer = Math.max(0, r.shieldTimer - dt);
+        if (r.shieldTimer === 0) shieldChanged = true;
+      }
+    });
+
+    // Decay wire disruption & collision cooldowns
+    let disruptionChanged = false;
+    state.wires.forEach((w) => {
+      if (w.hitCooldown > 0) w.hitCooldown = Math.max(0, w.hitCooldown - dt);
+      if (w.disruptedTimer > 0) {
+        w.disruptedTimer = Math.max(0, w.disruptedTimer - dt);
+        if (w.disruptedTimer === 0) disruptionChanged = true;
+      }
+    });
+
+    if (shieldChanged || disruptionChanged) {
+      recomputeGrid(state);
+    }
+
+    // Spin wind turbines & emit thermal smoke
+    state.plants.forEach((p) => {
+      if (p.type === "wind") {
+        p.rotorAngle += dt * (p.usedMW > 0 ? 3.4 : 0.9);
+      }
+      if (p.type === "thermal" && Math.random() < dt * 2.4) {
+        state.particles.push({
+          x: p.x - 10,
+          y: p.y - 26,
+          vx: 10 + Math.random() * 10,
+          vy: -24 - Math.random() * 12,
+          life: 0.95,
+          color: "rgba(203, 213, 225, 0.52)",
+          isSmoke: true,
+        });
+      }
+    });
+
+    // Move dynamic hazard sprites (Level 2)
+    state.dynamicHazards.forEach((h) => {
+      h.pulse += dt * 4;
+      h.x += h.vx * phase.hazardMult * dt;
+      h.y += h.vy * phase.hazardMult * dt;
+
+      if (h.x < h.minX) {
+        h.x = h.minX;
+        h.vx = Math.abs(h.vx);
+      } else if (h.x > h.maxX) {
+        h.x = h.maxX;
+        h.vx = -Math.abs(h.vx);
+      }
+      if (h.y < h.minY) {
+        h.y = h.minY;
+        h.vy = Math.abs(h.vy);
+      } else if (h.y > h.maxY) {
+        h.y = h.maxY;
+        h.vy = -Math.abs(h.vy);
+      }
+    });
+
+    // Spawn & advance energy packet sprites along active wires
+    state.packetSpawnTimer += dt;
+    if (state.packetSpawnTimer >= 0.55) {
+      state.packetSpawnTimer = 0;
+      state.wires.forEach((w, idx) => {
+        if (!w.active) return;
+        const fromNode = Actions.getNodeCoords(state, w.fromKind, w.fromId);
+        if (!fromNode) return;
+        state.energyPackets.push({
+          x: fromNode.x,
+          y: fromNode.y,
+          radius: 5.5,
+          wireIndex: idx,
+          progress: 0,
+          speed: 0.72,
+        });
+      });
+    }
+
+    const nextPackets = [];
+    for (const pkt of state.energyPackets) {
+      const w = state.wires[pkt.wireIndex];
+      if (!w || !w.active) continue;
+      const fromNode = Actions.getNodeCoords(state, w.fromKind, w.fromId);
+      const toNode = Actions.getNodeCoords(state, w.toKind, w.toId);
+      if (!fromNode || !toNode) continue;
+
+      pkt.progress += pkt.speed * dt;
+      if (pkt.progress >= 1) continue;
+
+      pkt.x = fromNode.x + (toNode.x - fromNode.x) * pkt.progress;
+      pkt.y = fromNode.y + (toNode.y - fromNode.y) * pkt.progress;
+
+      // 2D sprite-to-sprite collision: Dynamic Hazard vs Energy Packet
+    if (UI) UI.updateHUD(state);
+  }
   window.PowerManager = window.PowerManager || {};
-  window.PowerManager.Simulation = { recomputeGrid };
+  window.PowerManager.Simulation = { recomputeGrid, updateSimulation };
 })();
 
