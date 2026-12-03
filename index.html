@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Power Manager — Strategy G0093 Core</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="app">
+    <!-- START SCREEN -->
+    <section id="start-screen" class="screen active">
+      <div class="start-card">
+        <div class="brand-badge">⚡ STRATEGY G0093 CORE • 20 PEAK PHASES</div>
+        <h1>Power Manager</h1>
+        <p class="subtitle">
+          Balance electricity generation and demand during peak hours. Master the two-step grid around static obstacles in Level 1, then command dual simultaneous targets against dynamic hazards in Level 2.
+        </p>
+
+        <div class="how-to-grid">
+          <div class="how-card">
+            <div class="how-icon">🏭</div>
+            <h3>1. Build &amp; Throttle</h3>
+            <p>Build Solar, Wind, or Coal plants on pads. Use <strong>50% / 75% / 100% throttle</strong> and upgrades to match peak demand.</p>
+          </div>
+          <div class="how-card">
+            <div class="how-icon">🔌</div>
+            <h3>2. Route Around Obstacles</h3>
+            <p>Drag wires from plants through <strong>Relay Hubs</strong> to bypass static walls and dodge Level 2 moving hazards.</p>
+          </div>
+          <div class="how-card">
+            <div class="how-icon">🎯</div>
+            <h3>3. Hold 20 Peak Phases</h3>
+            <p>Keep targets balanced through <strong>Phases 1–10</strong> (Level 1) and <strong>Phases 11–20</strong> (Level 2) to score big!</p>
+          </div>
+        </div>
+
+        <div class="level-select-section">
+          <div class="section-header">
+            <span>Select a Level (12-Hour Scope • 2 Playable Levels)</span>
+            <span class="hint-text">Difficulty: Easy • 20 Total Peak Phases</span>
+          </div>
+          <div id="level-cards" class="level-cards"></div>
+        </div>
+
+        <div class="start-actions">
+          <button id="btn-start-game" class="btn btn-primary btn-lg">
+            ⚡ Start Selected Level
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- GAME SCREEN -->
+    <section id="game-screen" class="screen">
+      <header class="hud-top">
+        <div class="hud-group hud-left">
+          <button id="btn-menu" class="btn btn-ghost btn-sm" title="Back to Start Screen">
+            ☰ Menu
+          </button>
+          <div class="level-pill">
+            <span id="hud-level-num">Level 1</span>
+            <strong id="hud-level-name">Two-Step Peak Grid</strong>
+          </div>
+          <div class="level-pill phase-pill">
+            <span id="hud-phase-label">Phase 1 / 20</span>
+            <strong id="hud-phase-clock">08:00 AM</strong>
+          </div>
+        </div>
+
+        <div class="hud-group hud-metrics">
+          <div class="metric-card score-card" title="Total Strategy Score &amp; Precision Streak">
+            <span class="metric-label">Score</span>
+            <span id="hud-score" class="metric-value">0</span>
+            <span id="hud-streak" class="metric-sub">Precision ×1</span>
+          </div>
+
+          <div class="metric-card money-card" title="Grid Budget — earn income from balanced buildings">
+            <span class="metric-label">Budget</span>
+            <span id="hud-money" class="metric-value">$340</span>
+            <span id="hud-income" class="metric-sub">+$0/s</span>
+          </div>
+
+          <div class="metric-card power-card" title="Active Generation vs Peak Hour Demand">
+            <div class="metric-row">
+              <span class="metric-label">Gen / Demand</span>
+              <span id="hud-power-text" class="metric-value">0 / 0 MW</span>
+            </div>
+            <div class="bar-track">
+              <div id="hud-power-bar" class="bar-fill power-fill" style="width: 0%"></div>
+            </div>
+            <span id="hud-power-sub" class="metric-sub">Supply: 0 MW • Peak: 0 MW</span>
+          </div>
+
+          <div class="metric-card targets-card" title="Level 1: Two-Step Goal • Level 2: Dual Simultaneous Targets">
+            <div class="metric-row">
+              <span id="hud-targets-title" class="metric-label">Peak Targets</span>
+              <span id="hud-targets-badge" class="metric-value">0/2</span>
+            </div>
+            <div class="target-pills">
+              <span id="hud-target-a" class="target-pill">A: Idle</span>
+              <span id="hud-target-b" class="target-pill">B: Idle</span>
+            </div>
+          </div>
+
+          <div class="metric-card health-card" title="Grid Stability — drops during outages or hazard hits">
+            <div class="metric-row">
+              <span class="metric-label">Grid Health</span>
+              <span id="hud-health-text" class="metric-value">100%</span>
+            </div>
+            <div class="bar-track">
+              <div id="hud-health-bar" class="bar-fill health-fill" style="width: 100%"></div>
+            </div>
+            <span id="hud-health-sub" class="metric-sub">All systems stable</span>
+          </div>
+
+          <div class="metric-card goal-card" title="Hold balanced power to advance the current Peak Phase">
+            <div class="metric-row">
+              <span class="metric-label">Phase Timer</span>
+              <span id="hud-goal-text" class="metric-value">0.0 / 5s</span>
+            </div>
+            <div class="bar-track">
+              <div id="hud-goal-bar" class="bar-fill goal-fill" style="width: 0%"></div>
+            </div>
+            <span id="hud-goal-sub" class="metric-sub">Elapsed: 0s</span>
+          </div>
+        </div>
+
+        <div class="hud-group hud-controls">
+          <button id="btn-sound" class="btn btn-ghost btn-sm" title="Toggle Sound Effects">
+            🔊 Sound
+          </button>
+          <button id="btn-pause" class="btn btn-ghost btn-sm" title="Pause / Resume">
+            ⏸ Pause
+          </button>
+          <button id="btn-restart" class="btn btn-warning btn-sm" title="Restart Current Level">
+            ↻ Restart
+          </button>
+        </div>
+      </header>
+
+      <main class="play-area">
+        <div class="canvas-wrapper">
+          <canvas id="game-canvas"></canvas>
+
+          <div id="coach-banner" class="coach-banner">
+            <span class="coach-badge">GUIDE</span>
+            <span id="coach-text">Step 1: Click a dashed <strong>+ Build Pad</strong> in the Generation Zone.</span>
+          </div>
+
+          <div class="map-legend">
+            <span><i class="dot dot-powered"></i> Balanced</span>
+            <span><i class="dot dot-unpowered"></i> Needs Power</span>
+            <span><i class="dot dot-overload"></i> Over-Surge / Hazard</span>
+            <span><i class="dot dot-shield"></i> Relay Shield</span>
+          </div>
+        </div>
+
+        <aside class="inspector-panel">
+          <div class="panel-section">
+            <h2 class="panel-title">Step 1: Build Plants</h2>
+            <p class="panel-desc">Choose a plant type, then click any <strong>+ Build Pad</strong> in the left Generation Zone.</p>
+            <div id="plant-palette" class="plant-palette"></div>
+          </div>
+
+          <div class="panel-section inspector-box">
+            <h2 class="panel-title">Grid Inspector</h2>
+            <div id="inspector-content" class="inspector-empty">
+              Click any <strong>Plant</strong>, <strong>Relay Hub</strong>, or <strong>Building</strong> to inspect, throttle output, or shield against hazards.
+            </div>
+          </div>
+
+          <div class="panel-section quick-controls">
+            <h2 class="panel-title">Quick Controls</h2>
+            <ul>
+              <li><strong>Route:</strong> Drag Plant → Relay Hub → Building</li>
+              <li><strong>Obstacles:</strong> Red lines are blocked by walls</li>
+              <li><strong>Precision:</strong> Use 50%/75%/100% plant throttle</li>
+              <li><strong>Disconnect:</strong> Click directly on any wire</li>
+            </ul>
+          </div>
+        </aside>
+      </main>
+    </section>
+
+    <!-- OVERLAY MODAL -->
+    <div id="modal-overlay" class="modal-overlay hidden">
+      <div class="modal-card">
+        <div id="modal-badge" class="modal-badge">PHASE COMPLETE</div>
+        <h2 id="modal-title">Level Complete!</h2>
+        <p id="modal-message">You balanced the grid across all peak hours.</p>
+        <div id="modal-stats" class="modal-stats"></div>
+        <div id="modal-actions" class="modal-actions"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="src/config.js"></script>
+  <script src="src/sound.js"></script>
+  <script src="src/collision.js"></script>
+  <script src="src/levels.js"></script>
+  <script src="src/state.js"></script>
+  <script src="src/actions.js"></script>
+  <script src="src/simulation.js"></script>
+  <script src="src/renderer.js"></script>
+  <script src="src/ui.js"></script>
+  <script src="src/main.js"></script>
+</body>
+</html>
