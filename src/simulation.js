@@ -1,4 +1,4 @@
-﻿(() => {
+(() => {
   "use strict";
 
   function recomputeGrid(state) {
@@ -318,9 +318,153 @@
       pkt.y = fromNode.y + (toNode.y - fromNode.y) * pkt.progress;
 
       // 2D sprite-to-sprite collision: Dynamic Hazard vs Energy Packet
+      let zapped = false;
+      for (const h of state.dynamicHazards) {
+        if (Collision.circleIntersectsCircle(pkt.x, pkt.y, pkt.radius, h.x, h.y, h.radius)) {
+          const relayShielded =
+            (w.fromKind === "relay" && state.relays.find((r) => r.id === w.fromId)?.shieldTimer > 0) ||
+            (w.toKind === "relay" && state.relays.find((r) => r.id === w.toId)?.shieldTimer > 0);
+
+          if (relayShielded) {
+            Actions.spawnSpark(state, pkt.x, pkt.y, "#38bdf8", 5);
+            nextPackets.push(pkt);
+          } else {
+            zapped = true;
+            state.collisionCount += 1;
+            Actions.spawnSpark(state, pkt.x, pkt.y, "#f97316", 8);
+            if (w.hitCooldown <= 0) {
+              w.hitCooldown = 3.2;
+              w.disruptedTimer = 1.6;
+              state.health = Math.max(0, state.health - 2.2);
+              sfx.collision();
+              Actions.addFloatingText(state, pkt.x, pkt.y - 16, "⚡ Hazard Hit!", "#fb923c");
+              recomputeGrid(state);
+            }
+          }
+          break;
+        }
+      }
+      if (!zapped) nextPackets.push(pkt);
+    }
+    state.energyPackets = nextPackets;
+
+    // 2D segment-to-circle collision: Dynamic Hazard sweeping across unshielded wire
+    if (state.dynamicHazards.length > 0) {
+      let hitWire = false;
+      state.wires.forEach((w) => {
+        if (!w.active || w.hitCooldown > 0) return;
+        const fromNode = Actions.getNodeCoords(state, w.fromKind, w.fromId);
+        const toNode = Actions.getNodeCoords(state, w.toKind, w.toId);
+        if (!fromNode || !toNode) return;
+
+        const relayShielded =
+          (w.fromKind === "relay" && state.relays.find((r) => r.id === w.fromId)?.shieldTimer > 0) ||
+          (w.toKind === "relay" && state.relays.find((r) => r.id === w.toId)?.shieldTimer > 0);
+        if (relayShielded) return;
+
+        for (const h of state.dynamicHazards) {
+          if (Collision.circleIntersectsSegment(h.x, h.y, h.radius - 3, fromNode.x, fromNode.y, toNode.x, toNode.y)) {
+            w.hitCooldown = 3.5;
+            w.disruptedTimer = 1.5;
+            state.collisionCount += 1;
+            state.health = Math.max(0, state.health - 2.0);
+            sfx.collision();
+            Actions.spawnSpark(state, h.x, h.y, "#fb923c", 9);
+            Actions.addFloatingText(state, h.x, h.y - 22, "⚡ Line Surge!", "#fb923c");
+            hitWire = true;
+            break;
+          }
+        }
+      });
+      if (hitWire) recomputeGrid(state);
+    }
+
+    // Passive income & precision scoring every 1 second
+    state.incomeAccumulator += dt;
+    if (state.incomeAccumulator >= 1.0) {
+      state.incomeAccumulator -= 1.0;
+      let earnedThisSec = 0;
+      state.buildings.forEach((b) => {
+        if (b.powered) {
+          earnedThisSec += Config.BUILDING_TYPES[b.type].income;
+        }
+      });
+      if (earnedThisSec > 0) {
+        state.money += earnedThisSec;
+        state.totalEarned += earnedThisSec;
+        if (UI) UI.updateInspectorAffordability(state);
+      }
+      if (state.metrics && state.metrics.phaseBalanced) {
+        state.precisionStreak = state.metrics.isPrecision ? Math.min(4, state.precisionStreak + 1) : 1;
+        state.score += (state.level.id === 2 ? 25 : 15) * state.precisionStreak;
+      } else {
+        state.precisionStreak = 1;
+      }
+    }
+
+    // Grid Health & 20-Phase Progression
+    let healthDrain = 0;
+    state.buildings.forEach((b) => {
+      if (!b.powered) {
+        healthDrain += Config.BUILDING_TYPES[b.type].healthDrain;
+      }
+    });
+
+    if (state.metrics && state.metrics.phaseBalanced) {
+      state.health = Math.min(100, state.health + dt * 4.0);
+      state.phaseTimer += dt;
+
+      if (state.phaseTimer >= phase.holdSeconds) {
+        state.score += 120 * state.precisionStreak;
+        if (state.phaseIdx < state.levelPhases.length - 1) {
+          state.phaseIdx += 1;
+          state.phaseTimer = 0;
+          const nextPhase = State.getCurrentPhase(state);
+          sfx.phaseUp();
+          Actions.addFloatingText(
+            state,
+            Config.WORLD_W / 2,
+            85,
+            `Phase ${nextPhase.phase}/20: ${nextPhase.title}!`,
+            "#38bdf8"
+          );
+          recomputeGrid(state);
+        } else {
+          callbacks.onWin(state);
+          return;
+        }
+      }
+    } else {
+      if (state.elapsed > 4.5) {
+        state.health = Math.max(0, state.health - healthDrain * dt);
+      }
+      state.phaseTimer = Math.max(0, state.phaseTimer - dt * 0.35);
+      if (state.health <= 0) {
+        callbacks.onLose(state);
+        return;
+      }
+    }
+
+    // Update particles & floating text
+    state.particles = state.particles.filter((pt) => {
+      pt.x += pt.vx * dt;
+      pt.y += pt.vy * dt;
+      pt.life -= dt;
+      return pt.life > 0;
+    });
+
+    state.floatingTexts = state.floatingTexts.filter((ft) => {
+      ft.y -= 24 * dt;
+      ft.life -= dt;
+      return ft.life > 0;
+    });
+
     if (UI) UI.updateHUD(state);
   }
-  window.PowerManager = window.PowerManager || {};
-  window.PowerManager.Simulation = { recomputeGrid, updateSimulation };
-})();
 
+  window.PowerManager = window.PowerManager || {};
+  window.PowerManager.Simulation = {
+    recomputeGrid,
+    updateSimulation,
+  };
+})();
